@@ -1,18 +1,18 @@
-Create exactly one file: src/tirion-worker.mjs. Do not create or edit any other file.
+Create exactly one file: src/tirion-worker.mjs. Use the write_file tool once with the complete file content. Do not create or edit any other file.
 
-Node.js >=22 ESM. Imports: spawnSync from node:child_process; CommandSubagentRunner, LocalSandbox, createShellSubagentProfile from "@future-agi/omega-core"; fixPrompt from "./triage.mjs".
-Clean, commented, SonarQube-friendly code (no var, no ==, no console.log).
+Node.js >=22 ESM, under 130 lines, clean commented code, no var, no ==, no console.log.
+Imports: spawnSync from node:child_process; CommandSubagentRunner, LocalSandbox, createShellSubagentProfile from "@future-agi/omega-core"; fixPrompt from "./triage.mjs".
 
-Purpose: hand one approved finding to Tirion headless as an Omega subagent worker. Tirion is the only thing that edits code. Never fake a fix: if Tirion is missing or fails, report blocked.
+Export gitDiff(targetDir): run git -C targetDir diff and diff --name-only via spawnSync encoding utf8. Return { patch, changedFiles } where changedFiles is non-empty lines of name-only output. On any failure return { patch: "", changedFiles: [] }.
 
-Exports:
-- `gitDiff(targetDir)`: spawnSync git -C targetDir diff --stat and diff; return { stat, patch, changedFiles } where changedFiles is array from `git diff --name-only`. If not a git repo return empty strings/array.
-- `async runTirionFix({ finding, targetDir, tirionBin = process.env.TIRION_BIN || "tirion", env = {}, timeoutMs = 600000 })`:
-  - Build profile with createShellSubagentProfile({ id: "tirion-fixer", name: "Tirion fixer", command: tirionBin, args: ["--prompt", "-", "--mode", "build", "--allow-tool", "write*", "--allow-tool", "read*"], env: { ...pickEnv(), ...env }, timeoutMs }) where pickEnv copies only TIRION_HOME, GROQ_API_KEY, GROQ_BASE_URL, OPENAI_API_KEY, ANTHROPIC_API_KEY, HOME, PATH from process.env if present.
-  - sandbox = new LocalSandbox({ mode: "local", root: targetDir, inheritEnv: false })
-  - result = await new CommandSubagentRunner().run({ task: fixPrompt(finding), profile, sandbox, parent: { agentId: "gatekeeper-lead" } })
-  - Inspect result defensively (result.status, result.exitCode, result.stdout, result.stderr may be nested under result.output). Return { status: "completed" | "blocked", exitCode, stdout (trimmed, max 4000 chars), stderr (trimmed, max 2000 chars), diff: gitDiff(targetDir) }.
-  - status "completed" only if exit code is 0 or status indicates success AND diff.changedFiles.length > 0. If Tirion ran but changed nothing: status "blocked", reason "tirion made no change". On thrown error: status "blocked", reason = error message.
-  - Include `reason` field always (null when completed).
+Export async runTirionFix({ finding, targetDir, tirionBin = process.env.TIRION_BIN || "tirion", timeoutMs = 600000 }):
+- env: copy only HOME, PATH, TIRION_HOME, GROQ_API_KEY, GROQ_BASE_URL from process.env when present.
+- profile = createShellSubagentProfile({ id: "tirion-fixer", name: "Tirion fixer", command: tirionBin, args: ["--prompt", fixPrompt(finding), "--mode", "build", "--allow-tool", "write*"], env, timeoutMs })
+- sandbox = new LocalSandbox({ mode: "local", root: targetDir, inheritEnv: false })
+- try: result = await new CommandSubagentRunner().run({ task: "Fix one issue", profile, sandbox, parent: { agentId: "gatekeeper-lead" } })
+- diff = gitDiff(targetDir); exitCode = result.exitCode ?? result.output?.exitCode ?? null; stdout = String(result.stdout ?? result.output?.stdout ?? "").slice(0, 4000); stderr similarly slice 2000.
+- If diff.changedFiles.length > 0 return { status: "completed", reason: null, exitCode, stdout, stderr, diff }.
+- Else return { status: "blocked", reason: "tirion made no change", exitCode, stdout, stderr, diff }.
+- catch error: return { status: "blocked", reason: error.message, exitCode: null, stdout: "", stderr: "", diff: gitDiff(targetDir) }.
 
-Keep it under 170 lines. Wrap the Omega call in try/catch.
+Tirion is the only code editor; never fake a fix.
