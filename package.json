@@ -1,0 +1,21 @@
+{
+  "name": "gatekeeper-night-shift",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Omega agents run the night shift, Tirion fixes SonarQube tech debt, nothing merges until the quality gate passes.",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "test": "node --test",
+    "demo:seed": "node src/cli.mjs seed",
+    "demo": "node src/cli.mjs run --target runs/demo-target --once",
+    "pull-the-plug": "node src/cli.mjs pull-the-plug",
+    "night-shift": "node src/cli.mjs night-shift",
+    "report": "node src/cli.mjs report"
+  },
+  "dependencies": {
+    "@future-agi/omega-core": "1.7.0",
+    "@future-agi/omega-memory": "1.7.0",
+    "@future-agi/omega-sdk": "1.7.0"
+  }
+}
