@@ -9,7 +9,7 @@ function esc(text) {
 }
 function locOf(event) {
   const f = event.finding ?? {};
-  return f.file ? `${f.file}:${f.line}` : (event.file ?? "unknown");
+  return f.file ? `${f.file}:${f.line}` : (event.file ? `${event.file}:${event.line}` : "unknown");
 }
 function ruleOf(event) {
   return event.finding?.rule ?? event.rule ?? "issue";

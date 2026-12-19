@@ -58,7 +58,7 @@ export function gitDiff(targetDir) {
 export async function runTirionFix({
   finding,
   targetDir,
-  tirionBin = process.env.TIRION_BIN || "tirion",
+  tirionBin = process.env.TIRION_BIN || `${process.env.HOME}/.local/bin/tirion`,
   timeoutMs = 600000,
 }) {
   // Hand only the env keys tirion needs, nothing else.
@@ -80,6 +80,8 @@ export async function runTirionFix({
       "build",
       "--allow-tool",
       "write*",
+      "--allow-tool",
+      "read*",
     ],
     env,
     timeoutMs,

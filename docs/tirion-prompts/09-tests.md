@@ -1,3 +1,4 @@
+Use the write_file tool once with the complete file content. Do not call repo_map or any other tool.
 Create exactly one file: test/night-shift.test.mjs. Do not create or edit any other file.
 
 Node.js >=22 ESM, node:test + node:assert/strict, fs/os/path for temp dirs.

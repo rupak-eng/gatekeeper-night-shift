@@ -75,7 +75,7 @@ export function fixPrompt(finding) {
   return [
     `Fix exactly this one SonarQube issue (rule ${finding.rule}) in ${finding.file} at line ${finding.line}:`,
     `"${finding.message}".`,
-    `Edit only ${finding.file} at that line, with the smallest change that addresses the message.`,
+    `Use write_file once. Edit only ${finding.file}, smallest change.`,
     "Do not change behavior or add dependencies; keep the full test suite passing.",
     "Then stop.",
   ].join("\n");

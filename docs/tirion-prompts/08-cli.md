@@ -1,3 +1,4 @@
+Use the write_file tool once with the complete file content. Do not call repo_map or any other tool.
 Create exactly one file: src/cli.mjs. Do not create or edit any other file.
 
 Node.js >=22 ESM, executable CLI. Clean SonarQube-friendly code.
@@ -13,4 +14,4 @@ Commands (argv[2]):
 
 Parse flags simply (--key value and boolean --hang-at-fix/--force). Top-level try/catch prints error message and exitCode 1. No console.log rule does not apply to CLI output; use process.stdout.write via a small `out()` helper to stay Sonar-clean.
 
-Keep under 280 lines.
+Keep under 200 lines, compact helpers.

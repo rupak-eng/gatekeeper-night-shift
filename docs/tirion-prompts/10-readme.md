@@ -1,3 +1,4 @@
+Use the write_file tool once with the complete file content. Do not call repo_map or any other tool.
 Create exactly one file: README.md. Do not create or edit any other file.
 
 Write a sharp hackathon README for "Gatekeeper Night Shift" (WeMakeDevs Night Shift, built with Tirion, runs on Omega).
