@@ -130,6 +130,14 @@ export async function runCycle({
   };
 
   const fix_and_verify = async () => {
+    // On resume after a kill, closure state is empty: rebuild it from a
+    // fresh scan without redoing verified fixes (idempotency keys guard).
+    if (!state.triage) {
+      const remote = await fetchSonarIssues(sonar);
+      state.findings = mergeFindings(scanTarget(targetDir), remote.issues);
+      state.qualityGate = remote.qualityGate;
+      state.triage = triageFindings(state.findings, { maxFixes, alreadyDone });
+    }
     const counts = { fixed: 0, blocked: 0, rolledBack: 0 };
     for (const finding of state.triage.approved) {
       if (ledger.has(`fix:${finding.id}`)) continue;
