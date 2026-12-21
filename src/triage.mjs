@@ -71,12 +71,25 @@ export function triageFindings(findings, { maxFixes = 5, alreadyDone = new Set()
  * @param {object} finding
  * @returns {string} prompt text for the per-finding fix run
  */
-export function fixPrompt(finding) {
-  return [
+export function fixPrompt(finding, context = {}) {
+  const lines = [
     `Fix exactly this one SonarQube issue (rule ${finding.rule}) in ${finding.file} at line ${finding.line}:`,
     `"${finding.message}".`,
-    `Use write_file once. Edit only ${finding.file}, smallest change.`,
-    "Do not change behavior or add dependencies; keep the full test suite passing.",
-    "Then stop.",
-  ].join("\n");
+  ];
+  // Inline the file and its hash so the fixer needs no read tools. Tool
+  // schemas are the bulk of the request; write-only keeps small-model
+  // free-tier input caps (e.g. 7,000 tokens/min) from rejecting the call.
+  if (context.content !== undefined && context.sha256) {
+    lines.push(
+      `Current content of ${finding.file} (sha256 ${context.sha256}):`,
+      "```",
+      context.content.replace(/\n$/, ""),
+      "```",
+      `Call write_file once with path "${finding.file}", expected_sha256 "${context.sha256}", and the full corrected content. Smallest change only.`,
+    );
+  } else {
+    lines.push(`Use write_file once. Edit only ${finding.file}, smallest change.`);
+  }
+  lines.push("Do not change behavior or add dependencies. Then stop.");
+  return lines.join("\n");
 }

@@ -3,6 +3,9 @@
 // Tirion is the only code editor; this module never fakes a fix.
 
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   CommandSubagentRunner,
   LocalSandbox,
@@ -69,19 +72,30 @@ export async function runTirionFix({
     }
   }
 
+  // Inline small files so Tirion needs only write_file: read-tool schemas
+  // pushed requests past small-model input caps and every fix was rejected.
+  let context = {};
+  try {
+    const content = readFileSync(join(targetDir, finding.file), "utf8");
+    if (content.length <= 6000) {
+      context = {
+        content,
+        sha256: createHash("sha256").update(content).digest("hex"),
+      };
+    }
+  } catch { /* fall back to the plain prompt */ }
+
   const profile = createShellSubagentProfile({
     id: "tirion-fixer",
     name: "Tirion fixer",
     command: tirionBin,
     args: [
       "--prompt",
-      fixPrompt(finding),
+      fixPrompt(finding, context),
       "--mode",
       "build",
       "--allow-tool",
-      "write*",
-      "--allow-tool",
-      "read*",
+      "write_file",
     ],
     env,
     timeoutMs,
