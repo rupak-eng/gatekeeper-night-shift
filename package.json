@@ -8,7 +8,7 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "test": "node --test test/night-shift.test.mjs",
+    "test": "node --test test/night-shift.test.mjs test/readiness.test.mjs",
     "demo:seed": "node src/cli.mjs seed",
     "demo": "node src/cli.mjs run --target runs/demo-target --once",
     "pull-the-plug": "node src/cli.mjs pull-the-plug",

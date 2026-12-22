@@ -32,12 +32,20 @@ const LINE_PATTERNS = {
 };
 
 // Recursively collect code files, skipping noisy directories.
-function collectFiles(dir, root) {
+function collectFiles(dir, root, onSkip) {
   const out = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch (error) {
+    // Unreadable directory: record and keep scanning the rest.
+    onSkip?.({ file: relative(root, dir) || ".", reason: `unreadable directory: ${error.code ?? error.message}` });
+    return out;
+  }
+  for (const entry of entries) {
     if (entry.isDirectory()) {
       if (!SKIP_DIRS.has(entry.name)) {
-        out.push(...collectFiles(resolve(dir, entry.name), root));
+        out.push(...collectFiles(resolve(dir, entry.name), root, onSkip));
       }
     } else if (CODE_EXTENSIONS.has(entry.name.slice(entry.name.lastIndexOf(".")))) {
       out.push(relative(root, resolve(dir, entry.name)).split("\\").join("/"));
@@ -87,7 +95,6 @@ function scanFile(filePath, content) {
       identCounts.set(name, (identCounts.get(name) ?? 0) + 1);
     }
   });
-  const exportRe = /^\s*(?:export\s+|\bexport\s*\{)\s*([A-Za-z_$][\w$]*)/m;
   for (const [name, count] of identCounts) {
     if (count === 1) {
       const word = new RegExp(`\\b${name}\\b`).test(content);
@@ -120,12 +127,19 @@ function namedExport(content, name) {
 }
 
 // Entry point for the local scan of a target directory.
-export function scanTarget(targetDir) {
+export function scanTarget(targetDir, { onSkip } = {}) {
   const root = resolve(targetDir);
-  const files = collectFiles(root, root);
+  const files = collectFiles(root, root, onSkip);
   const findings = [];
   for (const file of files) {
-    const content = readFileSync(resolve(root, file), "utf8");
+    let content;
+    try {
+      content = readFileSync(resolve(root, file), "utf8");
+    } catch (error) {
+      // Unreadable/broken entry: record and keep scanning the rest.
+      onSkip?.({ file, reason: `unreadable file: ${error.code ?? error.message}` });
+      continue;
+    }
     findings.push(...scanFile(file, content));
   }
   return findings;

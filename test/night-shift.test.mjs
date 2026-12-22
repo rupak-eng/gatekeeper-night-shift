@@ -8,6 +8,7 @@ import { scanTarget, mergeFindings } from "../src/scout.mjs";
 import { triageFindings, fixPrompt } from "../src/triage.mjs";
 import { morningReport } from "../src/report.mjs";
 import { runCycle } from "../src/workflow.mjs";
+import { spawnSync } from "node:child_process";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "gatekeeper-"));
 
@@ -86,13 +87,18 @@ test("runCycle end-to-end with scripted fake fixer is idempotent", async () => {
   writeFileSync(file, "var x = 1;\nexport const getX = () => x;\n");
   let calls = 0;
   // Test double only: the real path hands the fix to Tirion headless.
-  const fakeFixer = async () => {
+  const fakeFixer = async ({ targetDir: candidate }) => {
     calls++;
-    writeFileSync(file, readFileSync(file, "utf8").replace("var x", "const x"));
+    const candidateFile = join(candidate, "src", "a.mjs");
+    writeFileSync(candidateFile, readFileSync(candidateFile, "utf8").replace("var x", "const x"));
     return { status: "completed", exitCode: 0, stdout: "", stderr: "", reason: null,
       diff: { patch: "fake patch", changedFiles: ["src/a.mjs"] } };
   };
+  spawnSync("git", ["-C", target, "init", "-q"]);
+  spawnSync("git", ["-C", target, "add", "-A"]);
+  spawnSync("git", ["-C", target, "-c", "user.email=t@t.invalid", "-c", "user.name=t", "commit", "-qm", "init"]);
   const first = await runCycle({ targetDir: target, runDir, fixer: fakeFixer });
+  assert.match(readFileSync(file, "utf8"), /var x/, "original target unchanged by agent");
   assert.equal(first.summary.fixed, 1);
   assert.ok(existsSync(join(runDir, "morning-report.md")));
   const second = await runCycle({ targetDir: target, runDir, fixer: fakeFixer });

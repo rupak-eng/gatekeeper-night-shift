@@ -12,6 +12,9 @@ import {
   createShellSubagentProfile,
 } from "@future-agi/omega-core";
 import { fixPrompt } from "./triage.mjs";
+import { resolveBin } from "./bin.mjs";
+
+export const MAX_INLINE_CHARS = 6000;
 
 /**
  * Capture the current git working-tree diff and changed-file list.
@@ -21,19 +24,26 @@ import { fixPrompt } from "./triage.mjs";
  */
 export function gitDiff(targetDir) {
   try {
-    const patch = spawnSync("git", ["-C", targetDir, "diff"], {
+    const patch = spawnSync(resolveBin("git"), ["-C", targetDir, "diff"], {
       encoding: "utf8",
     }).stdout;
     const nameOnly = spawnSync(
-      "git",
+      resolveBin("git"),
       ["-C", targetDir, "diff", "--name-only"],
       { encoding: "utf8" },
     ).stdout;
 
-    const changedFiles = nameOnly
-      .split("\n")
-      .map((line) => line.trim())
-      .filter((line) => line.length > 0);
+    const untracked = spawnSync(
+      resolveBin("git"),
+      ["-C", targetDir, "ls-files", "--others", "--exclude-standard"],
+      { encoding: "utf8" },
+    ).stdout;
+    const changedFiles = [...new Set(
+      `${nameOnly}\n${untracked ?? ""}`
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0),
+    )];
 
     return { patch: patch ?? "", changedFiles };
   } catch {
@@ -74,16 +84,28 @@ export async function runTirionFix({
 
   // Inline small files so Tirion needs only write_file: read-tool schemas
   // pushed requests past small-model input caps and every fix was rejected.
-  let context = {};
+  // Anything we cannot inline is parked for a human — never a blind write.
+  let context;
   try {
     const content = readFileSync(join(targetDir, finding.file), "utf8");
-    if (content.length <= 6000) {
-      context = {
-        content,
-        sha256: createHash("sha256").update(content).digest("hex"),
+    if (content.length > MAX_INLINE_CHARS) {
+      return {
+        status: "parked",
+        reason: `file is ${content.length} chars (inline limit ${MAX_INLINE_CHARS}); parked for a human instead of a blind write`,
+        exitCode: null, stdout: "", stderr: "", diff: gitDiff(targetDir),
       };
     }
-  } catch { /* fall back to the plain prompt */ }
+    context = {
+      content,
+      sha256: createHash("sha256").update(content).digest("hex"),
+    };
+  } catch (error) {
+    return {
+      status: "parked",
+      reason: `file missing or unreadable (${error.code ?? error.message}); parked for a human instead of a blind write`,
+      exitCode: null, stdout: "", stderr: "", diff: gitDiff(targetDir),
+    };
+  }
 
   const profile = createShellSubagentProfile({
     id: "tirion-fixer",

@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { Ledger, summarize } from "./ledger.mjs";
 import { runCycle } from "./workflow.mjs";
 import { morningReport, morningReportHtml } from "./report.mjs";
+import { resolveBin } from "./bin.mjs";
 
 const out = (text) => process.stdout.write(`${text}\n`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -70,7 +71,7 @@ function seed(target, force) {
     "test(\"isFree\", () => { assert.equal(isFree(0), true); assert.equal(isFree(5), false); });",
     "",
   ].join("\n"));
-  const git = (args) => spawnSync("git", ["-C", target, ...args], { encoding: "utf8" });
+  const git = (args) => spawnSync(resolveBin("git"), ["-C", target, ...args], { encoding: "utf8" });
   git(["init", "-q"]);
   git(["add", "-A"]);
   git(["-c", "user.email=night-shift@example.invalid", "-c", "user.name=Night Shift",
@@ -94,25 +95,53 @@ async function runOnce(flags) {
 async function nightShift(flags) {
   const targetDir = resolve(flags.target || "runs/demo-target");
   const runDir = resolve(flags["run-dir"] || defaultRunDir());
-  const hours = Number(flags.hours || 6.5);
   const intervalMin = Number(flags["interval-min"] || 20);
-  const started = Date.now();
-  const deadline = started + hours * 3600_000;
   const ledger = new Ledger(runDir);
-  ledger.append({ type: "night-shift.start", targetDir, hours, intervalMin });
-  out(`night shift started ${new Date().toISOString()} for ${hours}h, run dir ${runDir}`);
-  while (Date.now() < deadline) {
-    const result = await runCycle({
-      targetDir, runDir,
-      maxFixes: Number(flags["max-fixes"] || 5),
-      sonar: sonarFromEnv(),
+  // Persist the deadline in the ledger: a restarted process resumes the
+  // remaining time instead of starting a fresh full-length shift.
+  const prior = ledger.events();
+  const lastStart = [...prior].reverse().find((e) => e.type === "night-shift.start");
+  const lastEnd = [...prior].reverse().find((e) => e.type === "night-shift.end");
+  const unfinished = lastStart && (!lastEnd || lastEnd.ts < lastStart.ts);
+  let deadline;
+  let resumed = false;
+  if (unfinished && lastStart.deadlineAt && Date.parse(lastStart.deadlineAt) > Date.now()) {
+    deadline = Date.parse(lastStart.deadlineAt);
+    resumed = true;
+  } else {
+    deadline = Date.now() + Number(flags.hours || 6.5) * 3600_000;
+  }
+  const started = Date.now();
+  const hours = Math.round(((deadline - started) / 3600_000) * 1000) / 1000;
+  ledger.append({
+    type: "night-shift.start", targetDir, hours, intervalMin,
+    deadlineAt: new Date(deadline).toISOString(), resumed,
+  });
+  out(`night shift ${resumed ? "resumed" : "started"} ${new Date().toISOString()} until ${new Date(deadline).toISOString()}, run dir ${runDir}`);
+  // Heartbeat every minute for the whole shift, including during cycles,
+  // so the ledger proves liveness rather than only sleep.
+  const heartbeat = setInterval(() => {
+    ledger.append({
+      type: "heartbeat",
+      elapsedMinutes: Math.round((Date.now() - started) / 60_000),
+      deadlineAt: new Date(deadline).toISOString(),
     });
-    out(`${new Date().toISOString()} cycle ${result.status} ${JSON.stringify(result.summary)}`);
-    const wakeAt = Math.min(Date.now() + intervalMin * 60_000, deadline);
-    while (Date.now() < wakeAt) {
-      await sleep(Math.min(60_000, wakeAt - Date.now()));
-      ledger.append({ type: "heartbeat", elapsedMinutes: Math.round((Date.now() - started) / 60_000) });
+  }, 60_000);
+  try {
+    while (Date.now() < deadline) {
+      const result = await runCycle({
+        targetDir, runDir,
+        maxFixes: Number(flags["max-fixes"] || 5),
+        sonar: sonarFromEnv(),
+      });
+      out(`${new Date().toISOString()} cycle ${result.status} ${JSON.stringify(result.summary)}`);
+      const wakeAt = Math.min(Date.now() + intervalMin * 60_000, deadline);
+      while (Date.now() < wakeAt) {
+        await sleep(Math.min(60_000, wakeAt - Date.now()));
+      }
     }
+  } finally {
+    clearInterval(heartbeat);
   }
   ledger.append({ type: "night-shift.end", summary: summarize(ledger.events()) });
   const events = ledger.events();
@@ -128,8 +157,9 @@ async function pullThePlug(flags) {
     [fileURLToPath(import.meta.url), "run", "--target", target, "--run-dir", runDir, "--hang-at-fix"],
     { stdio: "inherit" });
   const ledger = new Ledger(resolve(runDir));
+  const hangingBefore = ledger.events().filter((e) => e.type === "fix.hanging").length;
   const deadline = Date.now() + 60_000;
-  while (!ledger.events().some((e) => e.type === "fix.hanging")) {
+  while (ledger.events().filter((e) => e.type === "fix.hanging").length <= hangingBefore) {
     if (Date.now() > deadline) throw new Error("child never reached the hanging fix");
     await sleep(250);
   }
