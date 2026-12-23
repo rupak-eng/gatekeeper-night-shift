@@ -9,6 +9,7 @@
   },
   "scripts": {
     "test": "node --test test/night-shift.test.mjs test/readiness.test.mjs",
+    "coverage": "mkdir -p coverage && node --test --experimental-test-coverage --test-coverage-include='src/**' --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info test/night-shift.test.mjs test/readiness.test.mjs",
     "demo:seed": "node src/cli.mjs seed",
     "demo": "node src/cli.mjs run --target runs/demo-target --once",
     "pull-the-plug": "node src/cli.mjs pull-the-plug",

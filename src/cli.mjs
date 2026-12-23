@@ -13,7 +13,7 @@ import { resolveBin } from "./bin.mjs";
 const out = (text) => process.stdout.write(`${text}\n`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function parseFlags(args) {
+export function parseFlags(args) {
   const flags = {};
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -34,7 +34,7 @@ const sonarFromEnv = () => ({
 const defaultRunDir = () => join("runs", new Date().toISOString().slice(0, 10));
 
 // Demo debt is generated at runtime under runs/ (gitignored), never shipped.
-function seed(target, force) {
+export function seed(target, force) {
   if (existsSync(join(target, "package.json")) && !force) {
     out(`demo target already exists at ${target} (use --force to reseed)`);
     return;
@@ -175,7 +175,7 @@ async function pullThePlug(flags) {
   out("pull-the-plug: resumed without redoing finished steps");
 }
 
-function report(flags) {
+export function report(flags) {
   const runDir = resolve(flags["run-dir"] || defaultRunDir());
   const ledger = new Ledger(runDir);
   const events = ledger.events();
@@ -183,6 +183,8 @@ function report(flags) {
   out(morningReport(events));
 }
 
+import { pathToFileURL } from "node:url";
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
 const [command, ...rest] = process.argv.slice(2);
 const flags = parseFlags(rest);
 try {
@@ -195,4 +197,5 @@ try {
 } catch (error) {
   process.stderr.write(`error: ${error.message}\n`);
   process.exitCode = 1;
+}
 }

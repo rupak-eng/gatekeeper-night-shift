@@ -19,6 +19,18 @@ function git(args, cwd) {
     { cwd, encoding: "utf8" });
 }
 
+// Git blob object ID: SHA-1 over "blob <len>\0<bytes>" is git's own
+// object format, required to compare against the blob IDs git itself
+// reports (ls-files --stage / ls-tree). This is object identity, not a
+// security control: nothing trusts it for authentication or integrity
+// against an attacker, and all security-relevant digests in this
+// project use SHA-256. Replacing it would make comparison with git's
+// hashes impossible.
+function gitBlobId(bytes) {
+  return createHash("sha1") // NOSONAR -- S4790: git blob object identity, see above; not a security control
+    .update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
+}
+
 export function targetState(targetDir) {
   const root = resolve(targetDir);
   const inside = git(["-C", root, "rev-parse", "--is-inside-work-tree"]);
@@ -172,8 +184,7 @@ export function candidateChanges(candidateDir, { onCapture = null, onAfterAdd = 
       let currentBlob;
       if (stat.isSymbolicLink()) {
         const target = readlinkSync(absolute);
-        currentBlob = createHash("sha1")
-          .update(`blob ${Buffer.byteLength(target)}\0${target}`).digest("hex");
+        currentBlob = gitBlobId(Buffer.from(target));
       } else {
         const hash = spawnSync(resolveBin("git"),
           ["--no-optional-locks", "-C", candidateDir, "hash-object", "--", path],
@@ -290,8 +301,7 @@ export function materializeVerification({ targetDir, runDir, attemptId, treeOid 
       if (mode !== entry.mode) throw new Error(`mode mismatch in verification tree: ${rel}`);
       const bytes = stat.isSymbolicLink()
         ? Buffer.from(readlinkSync(absolute)) : readFileSync(absolute);
-      const oid = createHash("sha1")
-        .update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
+      const oid = gitBlobId(bytes);
       if (oid !== entry.oid) {
         throw new Error(`materialized bytes differ from captured blob: ${rel}`);
       }

@@ -1,5 +1,9 @@
 node_modules/
+coverage/
 runs/*
 !runs/.gitkeep
 .env
 *.log
+!runs/2026-12-22-night/
+!runs/2026-12-22-night/run.jsonl
+!runs/2026-12-22-night/morning-report.md

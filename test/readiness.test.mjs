@@ -1008,3 +1008,18 @@ test("materialize: configured smudge filter is never run", () => {
   assert.equal(existsSync(marker), false, "smudge filter must not execute");
   assert.equal(readFileSync(join(verifyDir, "src/a.mjs"), "utf8"), "const x = 2;\n");
 });
+
+test("cli: parseFlags, seed and report are importable and work", async () => {
+  const { parseFlags, seed, report } = await import("../src/cli.mjs");
+  assert.deepEqual(parseFlags(["--target", "x", "--force"]),
+    { target: "x", force: true });
+  const target = join(tmp(), "demo");
+  seed(target, false);
+  assert.ok(existsSync(join(target, "package.json")));
+  seed(target, true); // force reseed works
+  const runDir = join(tmp(), "run");
+  const ledger = new Ledger(runDir);
+  ledger.append({ type: "cycle.start" });
+  report({ "run-dir": runDir });
+  assert.ok(existsSync(join(runDir, "morning-report.html")));
+});
